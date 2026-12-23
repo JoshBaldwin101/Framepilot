@@ -1,188 +1,152 @@
-
 # Framepilot
 
-Local Windows console for giving an OpenAI model a task, watching it operate
-one selected display, interrupting it, and inspecting what happened.
+**A computer-use agent for Windows that you can watch, interrupt, and replay.**
 
-Framepilot runs on your PC. You supply the OpenAI API key. There is no hosted
-Framepilot backend and no product sign-in.
+Give Framepilot a task in plain English. An OpenAI model sees screenshots of your selected display and uses the mouse and keyboard to act. You can step in mid-task, give it new instructions, then review the run frame by frame.
 
-## Demo
+**Windows 10+** · **Python 3.13** · **React + TypeScript** · **FastAPI** · [MIT](LICENSE)
 
-Minecraft farmhouse run, recorded from the Framepilot console.
+### Demo · Building a farmhouse in Minecraft
 
 https://github.com/user-attachments/assets/b6d75315-d28b-487c-92d8-865867be1cb1
 
-If the player does not appear, open [docs/demo1_minecraft_farmhouse.mp4](docs/demo1_minecraft_farmhouse.mp4).
+[Watch the MP4](docs/demo1_minecraft_farmhouse.mp4) · [Quick start](#quick-start) · [Architecture](#architecture) · [Controls](#controls) · [Testing](#testing)
 
-## Before you start
+Minecraft puts the feedback loop on display. A small turn changes where the next click will land. The next screenshot shows what actually happened. Framepilot records those frames so you can trace a missed placement back to the view the model had when it chose the action.
 
-Framepilot can photograph a selected display and send keyboard and mouse input
-to the shared Windows desktop. Screenshots and conversation content go to
-OpenAI. Local run files may contain private information.
+## Inside a run
 
-- A selected display limits what is photographed.
-- Keyboard shortcuts, focus changes, and other desktop side effects still
-  apply to the rest of the session.
-- Framepilot is not a sandbox and does not promise zero data retention.
-- API usage is billed to your OpenAI account.
+| | What you can do |
+| --- | --- |
+| **Before** | Preview exactly what the model will see. Choose a display, resolution, model, and optional spending or turn limits. Preview stays local and costs nothing. |
+| **During** | Follow the latest frame, monitor latency and estimated spend, or pause and add guidance without restarting the conversation. |
+| **After** | Open a saved run, scrub through its screenshots, and inspect individual steps alongside the model's responses. |
 
-Keep secrets, password managers, and private documents off the selected
-display while a run is active.
+## Architecture
 
-## Requirements
+The React console and Python backend run on your PC. The backend sends screenshots and conversation content to OpenAI using your API key. There’s no Framepilot account or hosted Framepilot service.
 
-- Windows 10 or later
-- Python 3.13, available as `py -3.13`
-- Node.js 20 or later
-- An OpenAI API key with access to GPT-6 Luna (`gpt-6-luna`), GPT-6.1 Terra
-  (`gpt-6.1-terra`), or GPT-6.2 Sol (`gpt-6.2-sol`)
-
-## Install
-
-Clone or download this repository, then from the repository root:
-
-```powershell
-npm run setup
+```mermaid
+flowchart TD
+    UI["React console"] -->|Commands over HTTP| API["FastAPI"]
+    API -->|Live updates over WebSocket| UI
+    API <--> C["Run coordinator"]
+    C -->|Screenshots and context| M["OpenAI API"]
+    M -->|Actions or reply| C
+    C -->|Keyboard and mouse actions| D["Windows desktop worker"]
+    D -->|Fresh screenshots| C
+    C --> R["Local run history"]
 ```
 
-Setup creates `.venv` with Python 3.13, installs the pinned backend lockfile,
-and installs the frontend from `frontend/package-lock.json`.
+### What happens if you pause while the model is thinking?
 
-## Start
+Suppose the model is about to click **Save**. You pause the run, close the dialog, and resume. The old response arrives a moment later. A simple check for “running” would let that click land on whatever replaced the dialog.
 
-Double-click `Framepilot.bat`, or run:
+Framepilot’s [run coordinator](backend/framepilot/core/coordinator.py) gives each request a generation number. Pausing advances the number. Before dispatching an action, the coordinator checks both the generation and the run state. The late click is discarded, even if you’ve already resumed.
+
+### Code tour
+
+| Component | Implementation |
+| --- | --- |
+| [Console client](frontend/src/api.ts) | Queues commands and receives live state updates over a WebSocket. |
+| [FastAPI application](backend/framepilot/api/app.py) | Connects the console to the coordinator and switches between real and simulated desktop and model adapters. |
+| [Desktop adapter](backend/framepilot/desktop/adapter.py) | Routes capture and input through a dedicated Windows worker. |
+| [OpenAI adapter](backend/framepilot/provider/adapter.py) | Uses the asynchronous OpenAI SDK and leaves retry decisions to the coordinator. |
+| [Cost estimator](backend/framepilot/spend/pricing.py) | Accounts for cached input, output, context length, and service tier. Completed runs keep their original rates. |
+
+## Quick start
+
+You’ll need Windows 10 or later, Python 3.13 available as `py -3.13`, Node.js 20+, and an OpenAI API key with access to a [supported model](#configuration).
 
 ```powershell
+git clone https://github.com/JoshBaldwin101/Framepilot.git
+cd Framepilot
+npm run setup
 npm start
 ```
 
-If dependencies are missing, the launcher runs setup first. It then builds the
-frontend if needed, starts one backend worker on `127.0.0.1:8765`, waits until
-that process answers with its own nonce, and opens the local URL once. If the
-port is occupied, it stops instead of attaching to another process.
+Alternatively, download and extract the repository, then double-click [Framepilot.bat](Framepilot.bat). The batch launcher runs setup if dependencies are missing.
 
-Close the launcher window or press Ctrl+C to stop.
+> [!WARNING]
+> **Framepilot controls your real Windows desktop.** Display selection limits what the model sees. Keyboard shortcuts and focus changes can affect the entire session. Keep private information off the captured display. OpenAI processes screenshots and conversation content, and API usage is billed to your account.
 
-The default port can be changed with `FRAMEPILOT_PORT`. Framepilot binds to
-loopback only.
+### Try a first task
 
-## API key
-
-Enter, replace, or remove the key in Preferences. Framepilot stores a saved
-key in Windows Credential Manager.
-
-Lookup order:
-
-1. Saved Windows credential
-2. Process environment variable `OPENAI_API_KEY`
-3. Local `.env` file
-
-Copy `.env.example` to `.env` only if you want the file fallback. Framepilot
-never edits `.env` and never returns the key to the browser. A missing key
-blocks Start and leaves saved history available.
-
-Do not commit `.env`. If a key is exposed, revoke it in the OpenAI dashboard.
-
-## First run
-
-1. Open Preferences and save your API key.
-2. Choose the display Framepilot should photograph.
-3. Choose a capture resolution. The default is 1080p.
-4. Enter an Initial User Message. The faded `Task: Collect wood` text is a
-   placeholder and is never sent.
-5. Optionally set a System Prompt, model, reasoning effort, and run limits.
-6. Press Start. A countdown runs first (3 seconds by default). Click the
-   countdown to cancel.
-
-Preview captures the selected display at the configured resolution and shows
-it in the viewer. Preview does not start a run, call the API, or add a
-filmstrip frame.
-
-## Console
-
-| Control | Role |
-| --- | --- |
-| Display | Monitor to capture. Changing it requires a paused or idle session |
-| Capture | 360p, 480p, 540p, 720p, 900p, 1080p (default), 1440p, or native |
-| Model | `gpt-6-luna`, `gpt-6.1-terra` (default), or `gpt-6.2-sol` |
-| Reasoning | Effort allowed by the selected model. Sol does not offer `none` |
-| Fast mode | Uses the Fast service tier when enabled |
-| Context budget | App-side input budget. Default 272,000 |
-| Maximum USD / turns | Optional pause thresholds. Blank means unlimited |
-| System Prompt | Persistent guidance for the conversation |
-| Initial User Message | First user task |
-| Runs | Browse earlier runs and steps |
-| Guidance | Extra user message for the next turn |
-
-A USD threshold is a pause trigger. One in-flight request can still exceed it.
-
-Spend figures are estimates from the 22 December 2026 price table in
-`backend/framepilot/spend/pricing.py`. They cover Framepilot usage only and do
-not reconcile an OpenAI invoice. Completed runs keep the rates that applied
-when they were recorded.
+1. Open **Preferences** and save your API key.
+2. Open a blank Notepad document on the selected display. Use **Preview** to check the capture.
+3. In **Initial User Message**, enter `Type “Hello from Framepilot” in the blank Notepad document, then stop.`
+4. Press **Start** and focus Notepad during the three-second countdown. Click the countdown to cancel.
+5. Open **Runs** and compare the frames before and after the text appeared.
 
 ## Controls
 
-- Start, Pause, Resume, Stop, Reset conversation
-- Physical `Ctrl+Alt+F9` toggles pause
-- Physical `Ctrl+Alt+F10` stops
-- Start countdown defaults to 3 seconds
+| Action | Control |
+| --- | --- |
+| Pause or resume | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F9</kbd> |
+| Stop | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F10</kbd> |
+| Redirect the agent | Add **Guidance** for the next turn. |
+| Inspect the live run | Focus the Framepilot console to hold input and new API requests. Switch away to continue from a fresh capture unless paused or stopped. |
 
-A reply with no tool calls releases input and sets **Awaiting input**.
-Guidance continues the same run. Focusing the Framepilot console holds input
-and new API requests. Leaving the console captures a fresh frame and continues
-unless the run was explicitly paused or stopped.
+When the model replies without requesting an action, Framepilot releases input and shows **Awaiting input**. Send guidance to continue the same run. **Reset conversation** clears active messages and tool history while preserving prompts, settings, past runs, and spend.
 
-Reset conversation clears the active messages and tool history. Prompts,
-settings, past records, and spend remain.
+## Configuration
 
-## Data
+<details>
+<summary><strong>Models, capture settings, and budgets</strong></summary>
 
-Local files live under `%LOCALAPPDATA%\Framepilot\`:
+| Setting | Options |
+| --- | --- |
+| Model | `gpt-6-luna`, `gpt-6.1-terra` (default), `gpt-6.2-sol` |
+| Capture | 360p, 480p, 540p, 720p, 900p, 1080p (default), 1440p, or native |
+| Display | Change while paused or idle |
+| Reasoning | Model-specific effort levels. Sol requires an effort above `none`. |
+| Fast mode | Requests the Fast service tier |
+| Context budget | Defaults to 272,000 input tokens |
+| Maximum USD / turns | Optional pause thresholds. Leave blank for unlimited runs. |
+| System Prompt | Persistent instructions for the conversation |
 
-- `framepilot.db` — run index, preferences, and spending records
-- `runs\<run-id>\` — screenshots and replay files for that run
+A request already in flight can take spending past the USD threshold. Estimates use the [versioned price table](backend/framepilot/spend/pricing.py) and cover Framepilot usage only. Check your OpenAI account for actual charges.
 
-Clear All Runs in Preferences deletes run folders and history after
-confirmation. Spending records, prompts, preferences, and credentials remain.
-Stop an active run before clearing history.
+</details>
 
-You can also delete `%LOCALAPPDATA%\Framepilot\` yourself after Framepilot is
-closed. That removes local history and preferences. The saved API key stays in
-Windows Credential Manager until you remove it in Preferences.
+<details>
+<summary><strong>Startup and API keys</strong></summary>
 
-## Tests
+Setup creates a Python virtual environment and installs backend and frontend dependencies from lockfiles. The [launcher](scripts/start.mjs) builds the frontend when needed and starts a single backend worker on `127.0.0.1:8765`. It checks a unique startup token before opening the browser and exits if the port is occupied. Set `FRAMEPILOT_PORT` to change the port. Close the launcher or press Ctrl+C to shut down.
 
-Ordinary tests use fakes only:
+Framepilot checks Windows Credential Manager first, then the `OPENAI_API_KEY` environment variable, then a local `.env` file. Manage the saved credential in **Preferences**. The backend never returns the stored key to the browser. You can browse saved runs without a key.
+
+For the file fallback, copy `.env.example` to `.env` and keep it out of source control.
+
+</details>
+
+<details>
+<summary><strong>Local history and deletion</strong></summary>
+
+Framepilot stores data under `%LOCALAPPDATA%\Framepilot\`. Screenshots and replay files may contain private information.
+
+- `framepilot.db` stores the run index, preferences, and spending records.
+- `runs\<run-id>\` holds screenshots and replay files for one run.
+
+Stop any active run, then use **Preferences → Clear All Runs** to delete run folders and history. This keeps spending records, prompts, preferences, and credentials.
+
+To remove the database and run files together, close Framepilot and delete the data directory. Remove the saved key separately in Preferences or Windows Credential Manager.
+
+</details>
+
+## Testing
 
 ```powershell
 npm test
 ```
 
-Deliberate Windows and paid checks live in `backend/manual/` and require an
-explicit flag. See [docs/manual-checklist.md](docs/manual-checklist.md).
+The Python and TypeScript suites use simulated desktop and model adapters. They run without controlling your desktop or spending API credit. Real Windows input, capture, and paid API checks require explicit opt-in flags. See the [manual test checklist](docs/manual-checklist.md).
 
-## Known limits
+## Windows limitations
 
-- Exclusive fullscreen games may capture black. Use a borderless window.
-- Relative mouse motion in a captured game depends on sensitivity and raw
-  input.
-- The emergency hook cannot see keys while an elevated window is focused.
-  Framepilot refuses to inject in that case.
-- If the desktop worker or Windows dies abruptly, a key may remain down.
-- Gameplay success is not guaranteed. Input delivery is not the same as
-  completing the task.
-- This repository is a source distribution. It is not a signed installer.
+- **Elevated windows** can block the emergency hotkeys. Framepilot refuses to send input while an elevated window has focus.
+- **Exclusive fullscreen** can produce black frames. Use borderless windowed mode. Mouse sensitivity and raw input can also affect camera movement.
+- **Abrupt shutdown** of Windows or the desktop worker can leave a key held down.
+- **Task completion** depends on the model and application. A delivered input alone cannot confirm that the intended action succeeded.
 
-## Documentation
-
-- [SPEC.md](SPEC.md) — v0 design record
-- [docs/manual-checklist.md](docs/manual-checklist.md) — Windows and paid checks
-- [CONTRIBUTING.md](CONTRIBUTING.md) — development setup
-- [SECURITY.md](SECURITY.md) — security notes and reporting
-- [CHANGELOG.md](CHANGELOG.md) — release notes
-
-## License
-
-[MIT](LICENSE). See [NOTICE](NOTICE) for trademark notes.
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE) · [Trademark notice](NOTICE)
