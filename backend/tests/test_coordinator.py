@@ -396,6 +396,49 @@ def test_elapsed_keeps_advancing_and_freezes_on_stop():
     asyncio.run(scenario())
 
 
+def test_waiting_ms_advances_during_api_call_and_clears_after():
+    coord = Coordinator(
+        desktop=FakeDesktop(),
+        provider=SlowProvider(
+            [
+                FakeResponse(
+                    id="resp1",
+                    output=[{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Waiting."}]}],
+                    usage=_usage(2000, 10, 0, 2000),
+                )
+            ]
+        ),
+        use_fake=True,
+    )
+
+    async def scenario():
+        await coord.command("wait-1", None, "save_preferences", {"start_countdown_seconds": 0, "screenshot_delay_ms": 0})
+        await coord.command("wait-2", None, "update_draft", {"initial_user_message": "Collect logs."})
+        await coord.command("wait-3", None, "start", {"controller_id": "tab"})
+        first = None
+        for _ in range(50):
+            snapshot = coord.snapshot()
+            if snapshot["waiting_ms"] is not None:
+                first = snapshot["waiting_ms"]
+                break
+            await asyncio.sleep(0.01)
+        assert first is not None
+        await asyncio.sleep(0.05)
+        second = coord.snapshot()["waiting_ms"]
+        assert second is not None
+        assert second > first
+        for _ in range(50):
+            if coord.runtime.state in {"awaiting_input", "paused", "stopped"}:
+                break
+            await asyncio.sleep(0.02)
+        done = coord.snapshot()
+        assert done["waiting_ms"] is None
+        assert done["latency_ms"] is not None
+        assert done["latency_ms"] >= 100
+
+    asyncio.run(scenario())
+
+
 class SlowProvider(FakeProvider):
     async def create(self, request):
         await asyncio.sleep(0.15)

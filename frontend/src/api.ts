@@ -21,6 +21,7 @@ export type Snapshot = {
   context: { input_tokens: number | null; budget: number; ceiling: number; ceiling_reason: string };
   cache_hit_percent: number | null;
   latency_ms: number | null;
+  waiting_ms: number | null;
   cost_usd: string;
   cost_complete: boolean;
   safety_checks: { id: string; message?: string }[];

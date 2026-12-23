@@ -68,6 +68,7 @@ class RuntimeState:
     pending_actions: list[dict[str, Any]] = field(default_factory=list)
     last_usage: dict[str, Any] | None = None
     last_latency_ms: int | None = None
+    request_started_monotonic: float | None = None
     last_input_tokens: int | None = None
     consecutive_rejections: int = 0
     safety_checks: list[dict[str, Any]] = field(default_factory=list)
@@ -134,6 +135,12 @@ class Coordinator:
             return max(0, int((time.monotonic() - self.runtime.started_monotonic) * 1000))
         return self.runtime.elapsed_ms
 
+    def _current_waiting_ms(self) -> int | None:
+        started = self.runtime.request_started_monotonic
+        if started is None:
+            return None
+        return max(0, int((time.perf_counter() - started) * 1000))
+
     def _freeze_elapsed(self) -> None:
         self.runtime.elapsed_ms = self._current_elapsed_ms()
 
@@ -183,6 +190,7 @@ class Coordinator:
             },
             "cache_hit_percent": cache.get("cache_hit_percent"),
             "latency_ms": self.runtime.last_latency_ms,
+            "waiting_ms": self._current_waiting_ms(),
             "cost_usd": usd_from_nano(self.runtime.cost_nano) if self.runtime.run_id else "0",
             "cost_complete": self.runtime.cost_complete,
             "safety_checks": self.runtime.safety_checks,
@@ -732,8 +740,13 @@ class Coordinator:
             if self.runtime.state != "running" or generation != self.runtime.generation:
                 return None
             started = time.perf_counter()
+            self.runtime.request_started_monotonic = started
+            self.runtime.phase = "waiting_api"
+            await self.emit("state")
             try:
                 raw = await self.provider.create(request)
+                if self.runtime.request_started_monotonic == started:
+                    self.runtime.request_started_monotonic = None
                 response = normalize_response(raw)
                 self.runtime.last_latency_ms = int((time.perf_counter() - started) * 1000)
                 usage = response.get("usage") or {}
@@ -753,6 +766,8 @@ class Coordinator:
                     self.runtime.cost_complete = False
                 return response
             except Exception as exc:
+                if self.runtime.request_started_monotonic == started:
+                    self.runtime.request_started_monotonic = None
                 failure = getattr(exc, "failure", None) or classify_exception(exc)
                 if not failure.retryable or attempt >= 3:
                     record_uncertain(self.runtime.run_id, request["model"], request.get("service_tier"))

@@ -12,6 +12,7 @@ import {
 } from "./detailsTextSize";
 import { shouldPreserveLocalDraft, withPreservedDraft } from "./draftSync";
 import { displayedElapsedMs, elapsedIsLive, formatElapsed } from "./elapsed";
+import { displayedLatencyMs, formatLatencyMs, LATENCY_TONE_CLASS, latencyTone } from "./latency";
 import { responseDetails } from "./responseDetails";
 import {
   SIDEBAR_DEFAULT_WIDTH,
@@ -71,6 +72,31 @@ function ElapsedClock({ elapsedMs, live }: { elapsedMs: number; live: boolean })
 
   const shown = displayedElapsedMs(anchor.current.elapsedMs, anchor.current.receivedAt, now, live);
   return <div className="text-[var(--muted)]">Elapsed {formatElapsed(shown)}</div>;
+}
+
+function LatencyClock({ latencyMs, waitingMs }: { latencyMs: number | null; waitingMs: number | null }) {
+  const live = waitingMs != null;
+  const [now, setNow] = useState(() => Date.now());
+  const anchor = useRef({ latencyMs, waitingMs, receivedAt: Date.now() });
+  if (anchor.current.latencyMs !== latencyMs || anchor.current.waitingMs !== waitingMs) {
+    anchor.current = { latencyMs, waitingMs, receivedAt: Date.now() };
+  }
+
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => setNow(Date.now()), 50);
+    setNow(Date.now());
+    return () => window.clearInterval(id);
+  }, [live, waitingMs]);
+
+  const shown = displayedLatencyMs(anchor.current.latencyMs, anchor.current.waitingMs, anchor.current.receivedAt, now);
+  if (shown == null) return <span>Latency —</span>;
+  return (
+    <span>
+      Latency{" "}
+      <span className={`tabular-nums ${LATENCY_TONE_CLASS[latencyTone(shown)]}`}>{formatLatencyMs(shown)}</span>
+    </span>
+  );
 }
 
 function viewerImageFitStyle(width: number, height: number) {
@@ -963,7 +989,7 @@ export default function App() {
       <footer className="flex items-center gap-4 border-t border-[var(--border)] bg-[var(--panel)] px-3 py-1 text-[var(--muted)]">
         <span>Context {state.context.input_tokens ?? "—"} / {Number(state.context.budget).toLocaleString()}</span>
         <span>Cache hits {state.cache_hit_percent == null ? "unavailable" : `${state.cache_hit_percent.toFixed(0)}%`}</span>
-        <span>Latency {state.latency_ms == null ? "—" : `${(state.latency_ms / 1000).toFixed(1)} s`}</span>
+        <LatencyClock latencyMs={state.latency_ms} waitingMs={state.waiting_ms} />
         <span>Turn {state.turn_count}</span>
         <button className="ml-auto text-[var(--text)]" onClick={() => { setSpendOpen(true); apiGet<Record<string, unknown>>("/api/spend").then(setSpend); }}>
           Run cost ${state.cost_usd}{state.cost_complete ? "" : " (partial)"}
