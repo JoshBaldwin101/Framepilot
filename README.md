@@ -10,6 +10,8 @@ Give Framepilot a task in plain English. An OpenAI model sees screenshots of you
 
 https://github.com/user-attachments/assets/b6d75315-d28b-487c-92d8-865867be1cb1
 
+*Recorded run · gpt-6.1-terra (high) · 33 turns · ~$0.25 · Latency 10.2 s · Context 31,747 tokens · Cache hits 94%*
+
 [Watch the MP4](docs/demo1_minecraft_farmhouse.mp4) · [Quick start](#quick-start) · [Architecture](#architecture) · [Controls](#controls) · [Testing](#testing)
 
 Minecraft puts the feedback loop on display. A small turn changes where the next click will land. The next screenshot shows what actually happened. Framepilot records those frames so you can trace a missed placement back to the view the model had when it chose the action.
