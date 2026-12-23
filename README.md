@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/b6d75315-d28b-487c-92d8-865867be1cb1
+
 # Framepilot
 
 Local Windows console for giving an OpenAI model a task, watching it operate
