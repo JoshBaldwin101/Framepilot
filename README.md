@@ -1,7 +1,4 @@
 
-
-https://github.com/user-attachments/assets/b6d75315-d28b-487c-92d8-865867be1cb1
-
 # Framepilot
 
 Local Windows console for giving an OpenAI model a task, watching it operate
@@ -14,9 +11,9 @@ Framepilot backend and no product sign-in.
 
 Minecraft farmhouse run, recorded from the Framepilot console.
 
-[![Framepilot building a Minecraft farmhouse](docs/demo1_minecraft_farmhouse.jpg)](docs/demo1_minecraft_farmhouse.mp4)
+https://github.com/user-attachments/assets/b6d75315-d28b-487c-92d8-865867be1cb1
 
-[Watch the demo video](docs/demo1_minecraft_farmhouse.mp4)
+If the player does not appear, open [docs/demo1_minecraft_farmhouse.mp4](docs/demo1_minecraft_farmhouse.mp4).
 
 ## Before you start
 
