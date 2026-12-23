@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg: #121417;
+  --panel: #1a1d21;
+  --panel-2: #22262b;
+  --border: #2e343b;
+  --text: #e6e8eb;
+  --muted: #9aa3ad;
+  --mint: #3dcc9a;
+  --mint-dim: #1f6b52;
+  --stop: #d45454;
+  --warn: #d4a054;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}

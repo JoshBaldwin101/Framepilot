@@ -1,0 +1,13 @@
+# Keep local-only files out of `git archive` source tarballs.
+.env export-ignore
+.env.* export-ignore
+!.env.example
+mockup.png export-ignore
+local/ export-ignore
+.venv/ export-ignore
+frontend/node_modules/ export-ignore
+frontend/dist/ export-ignore
+*.mp4 binary
+*.jpg binary
+*.jpeg binary
+*.png binary

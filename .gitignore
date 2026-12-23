@@ -1,0 +1,44 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/node_modules/
+*.tsbuildinfo
+coverage/
+
+# Local Framepilot data (never commit captures or databases)
+*.db
+*.db-wal
+*.db-shm
+runs/
+local-data/
+local/
+
+# Local design artifacts (may contain third-party screenshots)
+mockup.png
+SPEC.md
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+*.log
+*.swp
