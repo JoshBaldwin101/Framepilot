@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a local `wait` function with model-specified `duration_ms`. It can be queued with other actions in the same turn, respects Maximum Input Duration, and is interruptible. Native computer `wait` remains a fixed 2-second pause.
+
 ## 0.1.0 — 2026-12-23
 
 First public source release.

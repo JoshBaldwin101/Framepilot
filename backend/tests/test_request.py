@@ -19,6 +19,17 @@ def test_request_has_no_top_level_instructions():
     sequence = next(tool for tool in request["tools"] if tool.get("name") == "input_sequence")
     event_schema = sequence["parameters"]["properties"]["events"]["items"]
     assert set(event_schema["required"]) == set(event_schema["properties"])
+    wait = next(tool for tool in request["tools"] if tool.get("name") == "wait")
+    assert wait["strict"] is True
+    assert wait["parameters"]["required"] == ["duration_ms"]
+    assert [tool.get("name") or tool.get("type") for tool in request["tools"]] == [
+        "computer",
+        "hold_keys",
+        "hold_mouse",
+        "move_mouse_relative",
+        "input_sequence",
+        "wait",
+    ]
 
 
 def test_prefix_stable_across_turns():

@@ -1,4 +1,4 @@
-"""Native computer tool and four strict local function schemas."""
+"""Native computer tool and five strict local function schemas."""
 
 from __future__ import annotations
 
@@ -88,10 +88,26 @@ INPUT_SEQUENCE = {
     },
 }
 
+WAIT = {
+    "type": "function",
+    "name": "wait",
+    "description": "Idle for duration_ms without injecting input. Queue with other actions in the same turn; calls run in order, then a screenshot is taken.",
+    "strict": True,
+    "parameters": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["duration_ms"],
+        "properties": {
+            "duration_ms": {"type": "integer", "minimum": 1},
+        },
+    },
+}
+
 TOOLS: list[dict[str, Any]] = [
     {"type": "computer"},
     HOLD_KEYS,
     HOLD_MOUSE,
     MOVE_RELATIVE,
     INPUT_SEQUENCE,
+    WAIT,
 ]

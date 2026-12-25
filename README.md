@@ -92,6 +92,8 @@ Alternatively, download and extract the repository, then double-click [Framepilo
 
 When the model replies without requesting an action, Framepilot releases input and shows **Awaiting input**. Send guidance to continue the same run. **Reset conversation** clears active messages and tool history while preserving prompts, settings, past runs, and spend.
 
+The model can queue a local `wait` with a chosen `duration_ms` alongside other actions in the same turn. Framepilot runs those calls in order, idles for the requested time, then captures one screenshot. Native computer `wait` still pauses for 2 seconds. Local waits honor **Maximum Input Duration** and stop if you pause or stop the run.
+
 ## Configuration
 
 <details>

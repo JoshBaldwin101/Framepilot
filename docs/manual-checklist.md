@@ -23,7 +23,7 @@ Confirm:
 .\.venv\Scripts\python.exe backend\manual\live_probe.py --i-understand-this-costs-money
 ```
 
-Run once per model you intend to use. Record whether native computer calls and the four local functions coexist, whether `configuration_update` and `reasoning.context=all_turns` are accepted, and whether a repeated prefix reports cached reads.
+Run once per model you intend to use. Record whether native computer calls and the five local functions coexist, whether `configuration_update` and `reasoning.context=all_turns` are accepted, and whether a repeated prefix reports cached reads.
 
 ## Desktop smoke test
 

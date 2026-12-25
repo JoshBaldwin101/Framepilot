@@ -20,7 +20,7 @@ NATIVE_TYPES = {
     "wait",
     "screenshot",
 }
-CUSTOM_FUNCTIONS = {"hold_keys", "hold_mouse", "move_mouse_relative", "input_sequence"}
+CUSTOM_FUNCTIONS = {"hold_keys", "hold_mouse", "move_mouse_relative", "input_sequence", "wait"}
 TAP_MS = 60
 WAIT_MS = 2000
 SCROLL_UNIT = 100
@@ -184,6 +184,17 @@ def custom_plan(name: str, arguments: dict[str, Any]) -> InputPlan:
             duration_ms=0,
             custom=True,
         )
+    if name == "wait":
+        duration = _require_int(arguments.get("duration_ms"), "duration_ms")
+        if duration <= 0:
+            raise PlanError("duration_ms must be positive")
+        return InputPlan(
+            source=name,
+            events=[PlanEvent(duration, "wait")],
+            duration_ms=duration,
+            custom=True,
+            wait_only=True,
+        )
     events_raw = arguments.get("events")
     if not isinstance(events_raw, list) or not events_raw:
         raise PlanError("input_sequence requires a nonempty events array")
@@ -258,4 +269,11 @@ def apply_duration_cap(plan: InputPlan, cap_ms: int) -> tuple[InputPlan, bool]:
         kept.append(PlanEvent(cap_ms, "mouse_up", button=button))
     for key in reversed(held_keys):
         kept.append(PlanEvent(cap_ms, "key_up", key=key))
-    return InputPlan(source=plan.source, events=kept, duration_ms=cap_ms, custom=True), True
+    return InputPlan(
+        source=plan.source,
+        events=kept,
+        duration_ms=cap_ms,
+        custom=True,
+        screenshot_only=plan.screenshot_only,
+        wait_only=plan.wait_only,
+    ), True

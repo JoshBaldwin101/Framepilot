@@ -454,6 +454,19 @@ class Coordinator:
                 return
             await asyncio.sleep(min(0.05, remaining))
 
+    async def _interruptible_wait(self, duration_ms: int, generation: int) -> bool:
+        """Idle until duration_ms elapses. Return True if cancellation arrived first."""
+        if duration_ms <= 0:
+            return self.runtime.state != "running" or self.runtime.generation != generation
+        deadline = time.monotonic() + (duration_ms / 1000.0)
+        while True:
+            if self.runtime.state != "running" or self.runtime.generation != generation:
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            await asyncio.sleep(min(0.01, remaining))
+
     async def _capture_observation(self) -> tuple[bytes, FrameGeometry]:
         await self._wait_before_screenshot()
         return await asyncio.to_thread(self.desktop.capture, self.runtime.applied.get("capture") or "1080p")
@@ -827,9 +840,36 @@ class Coordinator:
         cap_ms = int(float(self.prefs.max_input_duration_seconds) * 1000)
         executed_facts = []
         for plan in plans:
-            if plan.screenshot_only or plan.wait_only:
-                if plan.wait_only:
+            if plan.screenshot_only:
+                continue
+            if plan.wait_only:
+                if not plan.custom:
                     await asyncio.sleep(plan.duration_ms / 1000)
+                    continue
+                requested_ms = plan.duration_ms
+                wait_ms = min(requested_ms, cap_ms)
+                truncated = requested_ms > cap_ms
+                started = time.perf_counter()
+                interrupted = await self._interruptible_wait(wait_ms, generation)
+                result = {
+                    "ok": not interrupted,
+                    "interrupted": interrupted,
+                    "truncated": truncated,
+                    "executed": [],
+                    "elapsed_ms": int((time.perf_counter() - started) * 1000),
+                    "requested_ms": requested_ms,
+                    "source": plan.source,
+                    "reason": "interrupted" if interrupted else None,
+                }
+                executed_facts.append(result)
+                if interrupted:
+                    return {
+                        "call": call,
+                        "facts": json.dumps({"interrupted": True, "facts": executed_facts}),
+                        "execution": executed_facts,
+                        "interrupted": True,
+                        "reason": "interrupted",
+                    }
                 continue
             capped, truncated = apply_duration_cap(plan, cap_ms)
             result = await asyncio.to_thread(self.desktop.execute, capped, generation, cap_ms if plan.custom else None)

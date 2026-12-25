@@ -61,3 +61,35 @@ def test_click_maps_coordinates():
     plan = native_plan({"type": "click", "button": "left", "x": 10, "y": 20}, GEOM)
     move = next(event for event in plan.events if event.kind == "move_abs")
     assert (move.x, move.y) == (10, 20)
+
+
+def test_native_wait_stays_two_seconds():
+    plan = native_plan({"type": "wait"}, GEOM)
+    assert plan.wait_only
+    assert plan.duration_ms == 2000
+    assert not plan.custom
+
+
+def test_custom_wait_plan():
+    plan = custom_plan("wait", {"duration_ms": 750})
+    assert plan.wait_only
+    assert plan.custom
+    assert plan.duration_ms == 750
+    assert plan.events[0].kind == "wait"
+
+
+def test_custom_wait_rejects_non_positive_duration():
+    try:
+        custom_plan("wait", {"duration_ms": 0})
+        assert False
+    except PlanError:
+        pass
+
+
+def test_custom_wait_duration_cap_truncates():
+    plan = custom_plan("wait", {"duration_ms": 850})
+    capped, truncated = apply_duration_cap(plan, 500)
+    assert truncated
+    assert capped.duration_ms == 500
+    assert capped.wait_only
+    assert capped.custom

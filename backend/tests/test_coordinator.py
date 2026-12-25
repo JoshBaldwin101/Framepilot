@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 
 from framepilot.core.coordinator import Coordinator
@@ -694,6 +695,146 @@ def test_toggle_hotkey_pauses_and_resumes():
             await asyncio.sleep(0.05)
         assert coord.runtime.state == "awaiting_input"
         await coord.command("toggle-stop", None, "stop", {})
+
+    asyncio.run(scenario())
+
+
+def test_custom_wait_runs_after_action_then_one_screenshot():
+    desktop = FakeDesktop()
+    marks: list[tuple[str, float]] = []
+    original_execute = desktop.execute
+    original_capture = desktop.capture
+
+    def execute(plan, generation, cap_ms=None):
+        marks.append(("execute", time.perf_counter()))
+        return original_execute(plan, generation, cap_ms)
+
+    def capture(preset, display_id=None):
+        marks.append(("capture", time.perf_counter()))
+        return original_capture(preset, display_id)
+
+    desktop.execute = execute
+    desktop.capture = capture
+    coord = Coordinator(
+        desktop=desktop,
+        provider=FakeProvider(
+            [
+                FakeResponse(
+                    id="resp1",
+                    output=[
+                        computer_call("call1", [{"type": "click", "button": "left", "x": 10, "y": 10}]),
+                        function_call("call2", "wait", '{"duration_ms":80}'),
+                    ],
+                    usage=_usage(2000, 30, 0, 2000),
+                ),
+                FakeResponse(
+                    id="resp2",
+                    output=[{"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Done."}]}],
+                    usage=_usage(3000, 10, 2000, 1000),
+                ),
+            ]
+        ),
+        use_fake=True,
+    )
+    state = asyncio.run(start_run(coord))
+    assert state == "awaiting_input"
+    execute_at = next(stamp for kind, stamp in marks if kind == "execute")
+    captures = [stamp for kind, stamp in marks if kind == "capture"]
+    assert len(captures) == 2
+    assert captures[1] - execute_at >= 0.07
+    assert len(coord.runtime.frames) == 2
+    outputs = [item for item in coord.runtime.history if item.get("type") in {"function_call_output", "computer_call_output"}]
+    assert [item.get("type") for item in outputs] == ["computer_call_output", "function_call_output"]
+    wait_facts = json_loads_output(outputs[1])
+    assert wait_facts["ok"] is True
+    assert wait_facts["facts"][0]["requested_ms"] == 80
+    assert wait_facts["facts"][0]["elapsed_ms"] >= 70
+    assert _count_request_images(coord.provider.requests[1]) == 2
+
+
+def json_loads_output(item: dict) -> dict:
+    text = next(part["text"] for part in item["output"] if isinstance(part, dict) and part.get("type") == "input_text")
+    return json.loads(text)
+
+
+def test_custom_wait_respects_maximum_input_duration():
+    coord = make_coord(
+        [
+            FakeResponse(
+                id="resp1",
+                output=[function_call("call1", "wait", '{"duration_ms":400}')],
+                usage=_usage(2000, 20, 0, 2000),
+            ),
+            FakeResponse(
+                id="resp2",
+                output=[{"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Done."}]}],
+                usage=_usage(2500, 10, 2000, 500),
+            ),
+        ]
+    )
+
+    async def scenario():
+        await coord.command("cap-1", None, "save_preferences", {"start_countdown_seconds": 0, "max_input_duration_seconds": 0.08})
+        await coord.command("cap-2", None, "update_draft", {"initial_user_message": "Collect logs."})
+        started = time.perf_counter()
+        await coord.command("cap-3", None, "start", {"controller_id": "tab"})
+        for _ in range(80):
+            if coord.runtime.state in {"awaiting_input", "paused", "stopped"}:
+                break
+            await asyncio.sleep(0.02)
+        elapsed = time.perf_counter() - started
+        assert coord.runtime.state == "awaiting_input"
+        assert elapsed < 0.5
+        output = next(item for item in coord.runtime.history if item.get("type") == "function_call_output")
+        facts = json_loads_output(output)
+        assert facts["facts"][0]["truncated"] is True
+        assert facts["facts"][0]["requested_ms"] == 400
+        assert facts["facts"][0]["elapsed_ms"] < 250
+
+    asyncio.run(scenario())
+
+
+def test_custom_wait_is_interruptible_and_skips_later_calls():
+    coord = make_coord(
+        [
+            FakeResponse(
+                id="resp1",
+                output=[
+                    function_call("call1", "wait", '{"duration_ms":1500}'),
+                    function_call("call2", "move_mouse_relative", '{"dx":4,"dy":0}'),
+                ],
+                usage=_usage(2000, 20, 0, 2000),
+            )
+        ]
+    )
+
+    async def scenario():
+        await coord.command("int-1", None, "save_preferences", {"start_countdown_seconds": 0})
+        await coord.command("int-2", None, "update_draft", {"initial_user_message": "Collect logs."})
+        await coord.command("int-3", None, "start", {"controller_id": "tab"})
+        for _ in range(100):
+            if coord.runtime.phase == "applying_input":
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        started = time.perf_counter()
+        paused = await coord.command("int-4", None, "pause", {})
+        elapsed = time.perf_counter() - started
+        assert paused["state"] == "paused"
+        assert elapsed < 0.4
+        for _ in range(50):
+            outputs = [item for item in coord.runtime.history if item.get("type") == "function_call_output"]
+            if len(outputs) >= 2:
+                break
+            await asyncio.sleep(0.02)
+        assert not any(event.get("kind") == "move_rel" for event in coord.desktop.events)
+        wait_output = next(item for item in coord.runtime.history if item.get("type") == "function_call_output" and item.get("call_id") == "call1")
+        facts = json_loads_output(wait_output)
+        assert facts["interrupted"] is True
+        skipped = next(item for item in coord.runtime.history if item.get("type") == "function_call_output" and item.get("call_id") == "call2")
+        skipped_facts = json_loads_output(skipped)
+        assert skipped_facts["skipped"] is True
+        await coord.command("int-5", None, "stop", {})
 
     asyncio.run(scenario())
 
