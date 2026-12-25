@@ -85,7 +85,8 @@ Alternatively, download and extract the repository, then double-click [Framepilo
 | Action | Control |
 | --- | --- |
 | Pause or resume | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F9</kbd> |
-| Stop | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F10</kbd> |
+| Pause | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F10</kbd> |
+| Stop | Stop button in the console |
 | Redirect the agent | Add **Guidance** for the next turn. |
 | Inspect the live run | Focus the Framepilot console to hold input and new API requests. Switch away to continue from a fresh capture unless paused or stopped. |
 

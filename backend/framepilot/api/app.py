@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -47,6 +48,17 @@ def create_app(
 
     if hasattr(coordinator.desktop, "console_marker"):
         coordinator.desktop.console_marker = store.console_marker
+
+    @app.on_event("startup")
+    async def bind_hotkeys() -> None:
+        loop = asyncio.get_running_loop()
+
+        def on_hotkey(action: str) -> None:
+            asyncio.run_coroutine_threadsafe(coordinator.handle_hotkey(action), loop)
+
+        setter = getattr(coordinator.desktop, "set_hotkey_handler", None)
+        if setter:
+            setter(on_hotkey)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

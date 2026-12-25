@@ -68,9 +68,10 @@ class WorkerClient:
                 continue
             if message.get("type") == "ready":
                 self.hook_healthy = bool(message.get("hook_healthy"))
-            elif message.get("type") == "hotkey" and self.on_hotkey:
+            elif message.get("type") == "hotkey":
                 self.generation = int(message.get("generation") or self.generation)
-                self.on_hotkey(str(message.get("action")))
+                if self.on_hotkey:
+                    self.on_hotkey(str(message.get("action")))
             elif message.get("type") == "result":
                 req = message.get("id")
                 if req in self._pending:

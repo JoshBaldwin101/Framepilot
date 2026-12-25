@@ -642,6 +642,62 @@ def test_screenshot_delay_waits_before_run_capture():
     asyncio.run(scenario())
 
 
+def test_pause_hotkey_pauses_instead_of_stopping():
+    coord = make_coord(
+        [
+            FakeResponse(
+                id="resp-hotkey-pause",
+                output=[{"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Need a hint?"}]}],
+                usage=_usage(2000, 20, 0, 2000),
+            )
+        ]
+    )
+
+    async def scenario():
+        state = await start_run(coord)
+        assert state == "awaiting_input"
+        snapshot = await coord.handle_hotkey("pause")
+        assert snapshot["state"] == "paused"
+        assert snapshot["state"] != "stopped"
+        again = await coord.handle_hotkey("pause")
+        assert again["state"] == "paused"
+
+    asyncio.run(scenario())
+
+
+def test_toggle_hotkey_pauses_and_resumes():
+    coord = make_coord(
+        [
+            FakeResponse(
+                id="resp-hotkey-toggle-1",
+                output=[{"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Need a hint?"}]}],
+                usage=_usage(2000, 20, 0, 2000),
+            ),
+            FakeResponse(
+                id="resp-hotkey-toggle-2",
+                output=[{"type": "message", "role": "assistant", "phase": "final_answer", "content": [{"type": "output_text", "text": "Still waiting."}]}],
+                usage=_usage(2100, 20, 0, 2100),
+            ),
+        ]
+    )
+
+    async def scenario():
+        state = await start_run(coord)
+        assert state == "awaiting_input"
+        paused = await coord.handle_hotkey("toggle")
+        assert paused["state"] == "paused"
+        resumed = await coord.handle_hotkey("toggle")
+        assert resumed["state"] in {"running", "awaiting_input"}
+        for _ in range(50):
+            if coord.runtime.state in {"awaiting_input", "paused", "stopped"}:
+                break
+            await asyncio.sleep(0.05)
+        assert coord.runtime.state == "awaiting_input"
+        await coord.command("toggle-stop", None, "stop", {})
+
+    asyncio.run(scenario())
+
+
 def test_preview_does_not_wait_for_screenshot_delay():
     coord = make_coord()
 

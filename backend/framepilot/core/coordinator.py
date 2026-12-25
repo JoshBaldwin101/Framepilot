@@ -214,6 +214,31 @@ class Coordinator:
         await self.emit("state")
         return self.snapshot()
 
+    async def handle_hotkey(self, action: str) -> dict[str, Any]:
+        async with self._lock:
+            self._sync_desktop_generation()
+            if action == "pause":
+                await self._cmd_pause({"reason": "paused"})
+            elif action == "toggle":
+                if self.runtime.state == "paused":
+                    try:
+                        await self._cmd_resume({})
+                    except ValueError:
+                        pass
+                else:
+                    await self._cmd_pause({"reason": "paused"})
+            self.runtime.revision += 1
+        await self.emit("state")
+        return self.snapshot()
+
+    def _sync_desktop_generation(self) -> None:
+        client = getattr(self.desktop, "client", None)
+        if client is not None and hasattr(client, "generation"):
+            self.desktop.generation = int(client.generation)
+        desktop_generation = getattr(self.desktop, "generation", None)
+        if desktop_generation is not None:
+            self.runtime.generation = max(self.runtime.generation, int(desktop_generation))
+
     def _guard_prefix_edit(self, field: str, incoming: Any, label: str) -> None:
         if incoming == self.runtime.draft.get(field):
             return

@@ -1,4 +1,4 @@
-"""Low-level keyboard hook for emergency pause and stop."""
+"""Low-level keyboard hook for emergency pause."""
 
 from __future__ import annotations
 
@@ -12,10 +12,20 @@ from framepilot.desktop import win32
 WM_QUIT = 0x0012
 
 
+def emergency_hotkey_action(ctrl: bool, alt: bool, vk: int, down: bool) -> str | None:
+    if not (down and ctrl and alt):
+        return None
+    if vk == win32.VK_F9:
+        return "toggle"
+    if vk == win32.VK_F10:
+        return "pause"
+    return None
+
+
 class KeyboardHook:
-    def __init__(self, on_pause: Callable[[], None], on_stop: Callable[[], None]) -> None:
+    def __init__(self, on_toggle: Callable[[], None], on_pause: Callable[[], None]) -> None:
+        self.on_toggle = on_toggle
         self.on_pause = on_pause
-        self.on_stop = on_stop
         self._thread: threading.Thread | None = None
         self._thread_id = 0
         self._hook = None
@@ -98,14 +108,15 @@ class KeyboardHook:
                     if up:
                         self._alt = False
                 now = time.monotonic()
-                if down and self._ctrl and self._alt and vk == win32.VK_F9:
+                action = emergency_hotkey_action(self._ctrl, self._alt, vk, down)
+                if action == "toggle":
                     if now - self._last_f9 > 0.35:
                         self._last_f9 = now
-                        self.on_pause()
+                        self.on_toggle()
                     return 1
-                if down and self._ctrl and self._alt and vk == win32.VK_F10:
+                if action == "pause":
                     if now - self._last_f10 > 0.35:
                         self._last_f10 = now
-                        self.on_stop()
+                        self.on_pause()
                     return 1
         return win32.user32.CallNextHookEx(self._hook, ncode, wparam, lparam)

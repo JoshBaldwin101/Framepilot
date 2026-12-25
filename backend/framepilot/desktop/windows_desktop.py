@@ -25,9 +25,9 @@ class WindowsDesktop:
         self.generation = 1
         self.display_id: str | None = None
         self.console_marker: str | None = None
+        self._toggle_cb = None
         self._pause_cb = None
-        self._stop_cb = None
-        self.hook = KeyboardHook(self._on_pause, self._on_stop)
+        self.hook = KeyboardHook(self._on_toggle, self._on_pause)
         self._mutex = None
         self._lock = threading.Lock()
 
@@ -41,19 +41,19 @@ class WindowsDesktop:
         self.injector.release_owned()
         self.hook.stop()
 
-    def set_callbacks(self, on_pause, on_stop) -> None:
+    def set_callbacks(self, on_toggle, on_pause) -> None:
+        self._toggle_cb = on_toggle
         self._pause_cb = on_pause
-        self._stop_cb = on_stop
+
+    def _on_toggle(self) -> None:
+        self.bump_generation()
+        if self._toggle_cb:
+            self._toggle_cb()
 
     def _on_pause(self) -> None:
         self.bump_generation()
         if self._pause_cb:
             self._pause_cb()
-
-    def _on_stop(self) -> None:
-        self.bump_generation()
-        if self._stop_cb:
-            self._stop_cb()
 
     def _acquire_mutex(self) -> None:
         handle = win32.kernel32.CreateMutexW(None, False, "Local\\FramepilotDesktopController")

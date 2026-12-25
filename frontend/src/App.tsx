@@ -693,6 +693,7 @@ export default function App() {
           ) : (
             <button className="rounded border border-[var(--border)] px-3 py-1 disabled:opacity-50" onClick={() => run("pause")} disabled={!canPause(state.state)}>Pause</button>
           )}
+          <span className="text-[var(--muted)]">Ctrl+Alt+F10</span>
           <button
             className="rounded bg-[var(--stop)] px-3 py-1 disabled:opacity-50"
             onClick={() => run("stop")}
@@ -701,7 +702,6 @@ export default function App() {
           >
             Stop
           </button>
-          <span className="text-[var(--muted)]">Ctrl+Alt+F10</span>
           <button className="rounded border border-[var(--border)] px-2 py-1" onClick={() => setPrefsOpen(true)}>Preferences</button>
         </div>
       </header>

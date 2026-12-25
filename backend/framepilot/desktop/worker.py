@@ -33,13 +33,13 @@ def main() -> None:
             sys.stdout.write(encode(message))
             sys.stdout.flush()
 
+    def on_toggle() -> None:
+        emit({"type": "hotkey", "action": "toggle", "generation": desktop.generation})
+
     def on_pause() -> None:
         emit({"type": "hotkey", "action": "pause", "generation": desktop.generation})
 
-    def on_stop() -> None:
-        emit({"type": "hotkey", "action": "stop", "generation": desktop.generation})
-
-    desktop.set_callbacks(on_pause, on_stop)
+    desktop.set_callbacks(on_toggle, on_pause)
     try:
         desktop.start()
         emit({"type": "ready", "hook_healthy": desktop.hook.healthy})
