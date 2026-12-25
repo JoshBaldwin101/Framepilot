@@ -89,6 +89,7 @@ Alternatively, download and extract the repository, then double-click [Framepilo
 | Stop | Stop button in the console |
 | Redirect the agent | Add **Guidance** for the next turn. |
 | Inspect the live run | Focus the Framepilot console to hold input and new API requests. Switch away to continue from a fresh capture unless paused or stopped. |
+| Copy execution details | Open **Tool call**, **Response**, or **Errors**, then use the copy icon to put that view on the clipboard. |
 
 When the model replies without requesting an action, Framepilot releases input and shows **Awaiting input**. Send guidance to continue the same run. **Reset conversation** clears active messages and tool history while preserving prompts, settings, past runs, and spend.
 

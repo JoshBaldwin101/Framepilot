@@ -10,6 +10,7 @@ import {
   persistDetailsTextSize,
   stepDetailsTextSize,
 } from "./detailsTextSize";
+import { detailsCopyLabel, detailsTabHasContent, detailsTabText } from "./detailsCopy";
 import { shouldPreserveLocalDraft, withPreservedDraft } from "./draftSync";
 import { displayedElapsedMs, elapsedIsLive, formatElapsed } from "./elapsed";
 import { displayedLatencyMs, formatLatencyMs, LATENCY_TONE_CLASS, latencyTone } from "./latency";
@@ -133,6 +134,7 @@ export default function App() {
   const [runsOpen, setRunsOpen] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
   const [tab, setTab] = useState<DetailsTab>(STORED_LAYOUT.detailsTab);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [guidance, setGuidance] = useState("");
   const [confirmApply, setConfirmApply] = useState(false);
   const [spend, setSpend] = useState<Record<string, unknown> | null>(null);
@@ -163,6 +165,7 @@ export default function App() {
   const initialUserMessageDefaultHeight = useRef<number | null>(null);
   const layoutRemoteReady = useRef(false);
   const layoutSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyStatusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutRef = useRef<UiLayout>(STORED_LAYOUT);
   const previewUrlRef = useRef<string | null>(null);
   const previewGen = useRef(0);
@@ -577,6 +580,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibility);
       if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current);
       if (layoutSaveTimer.current) clearTimeout(layoutSaveTimer.current);
+      if (copyStatusTimer.current) clearTimeout(copyStatusTimer.current);
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
   }, []);
@@ -623,6 +627,14 @@ export default function App() {
     if (state && !["idle", "stopped", "paused", "countdown"].includes(state.state)) clearPreview();
   }, [state?.state]);
 
+  useEffect(() => {
+    setCopyStatus("idle");
+    if (copyStatusTimer.current) {
+      clearTimeout(copyStatusTimer.current);
+      copyStatusTimer.current = null;
+    }
+  }, [tab, state?.details]);
+
   const prefixEditable = canEditConversationPrefix(state?.state || "idle");
   const lockedPromptClass = prefixEditable
     ? "bg-[var(--panel-2)]"
@@ -653,6 +665,27 @@ export default function App() {
   const startEnabled = canStart(state);
   const startTitle = startBlockedReason(state) || undefined;
   const stopEnabled = canStop(state.state);
+  const openDetailsText = detailsTabText(tab, state.details);
+  const canCopyOpenDetails = detailsTabHasContent(tab, state.details);
+
+  function showCopyStatus(status: "copied" | "failed") {
+    setCopyStatus(status);
+    if (copyStatusTimer.current) clearTimeout(copyStatusTimer.current);
+    copyStatusTimer.current = setTimeout(() => {
+      copyStatusTimer.current = null;
+      setCopyStatus("idle");
+    }, 1500);
+  }
+
+  async function copyOpenDetails() {
+    if (!canCopyOpenDetails) return;
+    try {
+      await navigator.clipboard.writeText(openDetailsText);
+      showCopyStatus("copied");
+    } catch {
+      showCopyStatus("failed");
+    }
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -930,6 +963,32 @@ export default function App() {
                   <div className="ml-auto flex items-center gap-1">
                     <button
                       type="button"
+                      className={`flex items-center justify-center rounded border border-[var(--border)] px-1.5 py-0.5 disabled:opacity-50 ${copyStatus === "copied" ? "text-[var(--mint)]" : copyStatus === "failed" ? "text-[var(--stop)]" : ""}`}
+                      aria-label={copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : detailsCopyLabel(tab)}
+                      title={copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : detailsCopyLabel(tab)}
+                      disabled={!canCopyOpenDetails}
+                      onClick={() => { void copyOpenDetails(); }}
+                    >
+                      {copyStatus === "copied" ? (
+                        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+                          <path d="M3.5 8.2 6.4 11.2 12.5 4.8" />
+                        </svg>
+                      ) : copyStatus === "failed" ? (
+                        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+                          <path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8" />
+                        </svg>
+                      ) : (
+                        <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.4">
+                          <rect x="5.5" y="5.5" width="8" height="8" rx="1.2" />
+                          <path d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.6A1.2 1.2 0 0 0 3.7 10.5H5.5" />
+                        </svg>
+                      )}
+                    </button>
+                    <span className="sr-only" aria-live="polite">
+                      {copyStatus === "copied" ? "Copied" : copyStatus === "failed" ? "Copy failed" : ""}
+                    </span>
+                    <button
+                      type="button"
                       className="rounded border border-[var(--border)] px-1.5 py-0.5 disabled:opacity-50"
                       aria-label="Decrease details text size"
                       title="Decrease text size"
@@ -972,9 +1031,9 @@ export default function App() {
                     overflowWrap: "anywhere",
                   }}
                 >
-                  {tab === "tool" ? JSON.stringify(state.details?.tool_calls || state.details?.execution || [], null, 2) : null}
+                  {tab === "tool" ? detailsTabText("tool", state.details) : null}
                   {tab === "response" ? <ResponsePanel details={state.details} /> : null}
-                  {tab === "errors" ? JSON.stringify(state.details?.errors || [], null, 2) : null}
+                  {tab === "errors" ? detailsTabText("errors", state.details) : null}
                 </pre>
               </div>
             </section>
