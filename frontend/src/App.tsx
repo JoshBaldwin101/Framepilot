@@ -989,8 +989,8 @@ export default function App() {
       <footer className="flex items-center gap-4 border-t border-[var(--border)] bg-[var(--panel)] px-3 py-1 text-[var(--muted)]">
         <span>Context {state.context.input_tokens ?? "—"} / {Number(state.context.budget).toLocaleString()}</span>
         <span>Cache hits {state.cache_hit_percent == null ? "unavailable" : `${state.cache_hit_percent.toFixed(0)}%`}</span>
-        <LatencyClock latencyMs={state.latency_ms} waitingMs={state.waiting_ms} />
         <span>Turn {state.turn_count}</span>
+        <LatencyClock latencyMs={state.latency_ms} waitingMs={state.waiting_ms} />
         <button className="ml-auto text-[var(--text)]" onClick={() => { setSpendOpen(true); apiGet<Record<string, unknown>>("/api/spend").then(setSpend); }}>
           Run cost ${state.cost_usd}{state.cost_complete ? "" : " (partial)"}
         </button>
